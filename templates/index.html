@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تحويل الصوت إلى نص</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            color: #e0e0e0;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 40px;
+            width: 100%;
+            max-width: 720px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5);
+        }
+
+        h1 {
+            text-align: center; font-size: 2rem; margin-bottom: 8px;
+            background: linear-gradient(90deg, #00d2ff, #7b2ff7);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .subtitle { text-align: center; color: #999; margin-bottom: 32px; font-size: 0.95rem; }
+
+        /* Upload */
+        .upload-area {
+            border: 2px dashed rgba(255,255,255,0.2); border-radius: 16px;
+            padding: 48px 24px; text-align: center; cursor: pointer;
+            transition: all 0.3s ease; margin-bottom: 24px;
+        }
+        .upload-area:hover, .upload-area.drag-over { border-color: #7b2ff7; background: rgba(123,47,247,0.08); }
+        .upload-area .icon { font-size: 3rem; margin-bottom: 12px; }
+        .upload-area p { font-size: 1rem; color: #bbb; }
+        .upload-area .formats { font-size: 0.8rem; color: #666; margin-top: 8px; }
+        .file-name { margin-top: 12px; color: #00d2ff; font-weight: bold; font-size: 0.95rem; }
+        #file-input { display: none; }
+
+        /* Options */
+        .options { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+        .option-group { display: flex; flex-direction: column; }
+        .option-group label { font-size: 0.85rem; color: #aaa; margin-bottom: 6px; }
+        .option-group select, .option-group input {
+            background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px; padding: 10px 14px; color: #fff; font-size: 0.95rem;
+            outline: none; transition: border 0.3s;
+        }
+        .option-group select:focus, .option-group input:focus { border-color: #7b2ff7; }
+        .option-group select option { background: #1a1a2e; color: #fff; }
+
+        /* Checkboxes */
+        .checkbox-row { display: flex; gap: 24px; margin-bottom: 24px; flex-wrap: wrap; }
+        .checkbox-row label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.9rem; color: #bbb; }
+        .checkbox-row input[type="checkbox"] { accent-color: #7b2ff7; width: 18px; height: 18px; }
+
+        /* Button */
+        .btn {
+            width: 100%; padding: 14px; border: none; border-radius: 12px;
+            font-size: 1.1rem; font-weight: bold; cursor: pointer; transition: all 0.3s;
+            background: linear-gradient(135deg, #7b2ff7, #00d2ff); color: #fff;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(123,47,247,0.4); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+
+        /* ============ PROGRESS ============ */
+        .progress-section {
+            display: none; margin-top: 28px;
+            background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 16px; padding: 24px;
+        }
+        .progress-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+        .progress-header .status-text { font-size: 0.95rem; color: #ccc; }
+        .progress-header .percent-text {
+            font-size: 1.6rem; font-weight: bold;
+            background: linear-gradient(90deg, #7b2ff7, #00d2ff);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            min-width: 65px; text-align: left;
+        }
+
+        .progress-bar-bg { background: rgba(255,255,255,0.08); border-radius: 10px; height: 12px; overflow: hidden; margin-bottom: 16px; }
+        .progress-bar-fill {
+            height: 100%; border-radius: 10px; width: 0%;
+            background: linear-gradient(90deg, #7b2ff7, #00d2ff);
+            transition: width 0.6s ease;
+        }
+
+        .progress-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+        .stat-card {
+            background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 10px; padding: 12px; text-align: center;
+        }
+        .stat-card .stat-value { font-size: 1.15rem; font-weight: bold; color: #00d2ff; margin-bottom: 2px; }
+        .stat-card .stat-label { font-size: 0.75rem; color: #777; }
+
+        .stat-value.ticking { animation: pulse 1s ease-in-out infinite; }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+        /* Results */
+        .results { display: none; margin-top: 28px; }
+        .results-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+        .results-header h2 { font-size: 1.3rem; color: #00d2ff; }
+        .meta-badges { display: flex; gap: 8px; flex-wrap: wrap; }
+        .badge { background: rgba(123,47,247,0.2); border: 1px solid rgba(123,47,247,0.4); border-radius: 20px; padding: 4px 14px; font-size: 0.8rem; color: #cdb4ff; }
+
+        .transcript-box {
+            background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 12px; padding: 20px; max-height: 420px; overflow-y: auto;
+            font-size: 0.95rem; line-height: 1.8; white-space: pre-wrap; word-wrap: break-word;
+        }
+        .transcript-box::-webkit-scrollbar { width: 6px; }
+        .transcript-box::-webkit-scrollbar-thumb { background: rgba(123,47,247,0.4); border-radius: 3px; }
+        .segment { margin-bottom: 8px; }
+        .timestamp { color: #7b2ff7; font-size: 0.82rem; font-family: 'Courier New', monospace; margin-left: 8px; direction: ltr; display: inline-block; }
+
+        .actions { display: flex; gap: 12px; margin-top: 16px; }
+        .btn-secondary {
+            flex: 1; padding: 10px; border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px; background: rgba(255,255,255,0.06); color: #ccc;
+            font-size: 0.9rem; cursor: pointer; transition: all 0.3s;
+        }
+        .btn-secondary:hover { background: rgba(255,255,255,0.12); color: #fff; }
+
+        .error-box {
+            display: none; margin-top: 20px;
+            background: rgba(255,50,50,0.12); border: 1px solid rgba(255,50,50,0.3);
+            border-radius: 12px; padding: 16px 20px; color: #ff6b6b;
+        }
+
+        @media (max-width: 500px) {
+            .options { grid-template-columns: 1fr; }
+            .progress-stats { grid-template-columns: 1fr; }
+            .container { padding: 24px; }
+            h1 { font-size: 1.5rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>تحويل الصوت إلى نص</h1>
+        <p class="subtitle">ارفع ملف صوتي وهنحوّله لنص مكتوب باستخدام Whisper AI</p>
+
+        <div class="upload-area" id="upload-area">
+            <div class="icon">🎙️</div>
+            <p>اسحب الملف هنا أو اضغط للاختيار</p>
+            <div class="formats">MP3, WAV, M4A, FLAC, OGG, AAC</div>
+            <div class="file-name" id="file-name"></div>
+        </div>
+        <input type="file" id="file-input" accept=".mp3,.wav,.m4a,.flac,.ogg,.aac,.wma">
+
+        <div class="options">
+            <div class="option-group">
+                <label for="model-select">الموديل</label>
+                <select id="model-select">
+                    {% for m in models %}
+                    <option value="{{ m }}" {% if m == default_model %}selected{% endif %}>
+                        {{ m }}{% if m == 'tiny' %} — أسرع{% elif m == 'large-v3' %} — أدق{% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="option-group">
+                <label for="language-input">اللغة (اختياري)</label>
+                <input type="text" id="language-input" placeholder="auto — أو ar, en, fr …">
+            </div>
+        </div>
+
+        <div class="checkbox-row">
+            <label><input type="checkbox" id="timestamps-check" checked> عرض التايم ستامبس</label>
+            <label><input type="checkbox" id="translate-check"> ترجمة للإنجليزي</label>
+        </div>
+
+        <button class="btn" id="submit-btn" disabled>ابدأ التحويل</button>
+
+        <!-- =========== PROGRESS =========== -->
+        <div class="progress-section" id="progress-section">
+            <div class="progress-header">
+                <span class="status-text" id="status-text">جاري التجهيز…</span>
+                <span class="percent-text" id="percent-text">0%</span>
+            </div>
+            <div class="progress-bar-bg">
+                <div class="progress-bar-fill" id="progress-bar-fill"></div>
+            </div>
+            <div class="progress-stats">
+                <div class="stat-card">
+                    <div class="stat-value ticking" id="stat-elapsed">00:00</div>
+                    <div class="stat-label">الوقت المنقضي</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="stat-remaining">--:--</div>
+                    <div class="stat-label">الوقت المتبقي (تقديري)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="stat-audio">0s / 0s</div>
+                    <div class="stat-label">الصوت المعالج</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="error-box" id="error-box"></div>
+
+        <!-- =========== RESULTS =========== -->
+        <div class="results" id="results">
+            <div class="results-header">
+                <h2>النتيجة</h2>
+                <div class="meta-badges" id="meta-badges"></div>
+            </div>
+            <div class="transcript-box" id="transcript-box"></div>
+            <div class="actions">
+                <button class="btn-secondary" id="copy-btn">نسخ النص</button>
+                <button class="btn-secondary" id="download-btn">تحميل كملف TXT</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        'use strict';
+
+        // =============================================================
+        // DOM
+        // =============================================================
+        const $ = id => document.getElementById(id);
+
+        const uploadArea     = $('upload-area');
+        const fileInput      = $('file-input');
+        const fileNameDiv    = $('file-name');
+        const modelSelect    = $('model-select');
+        const languageInput  = $('language-input');
+        const tsCheck        = $('timestamps-check');
+        const translateCheck = $('translate-check');
+        const submitBtn      = $('submit-btn');
+
+        const progressSection = $('progress-section');
+        const statusText      = $('status-text');
+        const percentText     = $('percent-text');
+        const progressBarFill = $('progress-bar-fill');
+        const statElapsed     = $('stat-elapsed');
+        const statRemaining   = $('stat-remaining');
+        const statAudio       = $('stat-audio');
+
+        const errorBox      = $('error-box');
+        const resultsDiv    = $('results');
+        const metaBadges    = $('meta-badges');
+        const transcriptBox = $('transcript-box');
+        const copyBtn       = $('copy-btn');
+        const downloadBtn   = $('download-btn');
+
+        let selectedFile   = null;
+        let lastResultText = '';
+
+        // =============================================================
+        // Timer & progress state
+        // =============================================================
+        let pollTimer      = null;
+        let tickTimer      = null;
+        let jobStartMs     = 0;       // Date.now() when job started
+
+        // Smoothed values from server
+        let srvPercent     = 0;
+        let srvProcessed   = 0;       // audio seconds processed
+        let srvTotal       = 0;       // total audio seconds
+        let srvETA         = 0;       // server's estimated remaining seconds
+        let srvMessage     = '';
+        let etaSnapshot    = 0;       // ETA value at moment we received it
+        let etaSnapshotMs  = 0;       // Date.now() when we received it
+
+        // =============================================================
+        // Helpers
+        // =============================================================
+        function formatSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / 1048576).toFixed(1) + ' MB';
+        }
+
+        function fmtTimer(totalSec) {
+            const s = Math.max(0, Math.round(totalSec));
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            const sec = s % 60;
+            if (h > 0) return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0');
+            return String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0');
+        }
+
+        function fmtTime(sec) {
+            const h = Math.floor(sec / 3600);
+            const m = Math.floor((sec % 3600) / 60);
+            const s = (sec % 60).toFixed(1);
+            return (h > 0 ? h + ':' : '') + String(m).padStart(2,'0') + ':' + String(s).padStart(4,'0');
+        }
+
+        // =============================================================
+        // Upload area
+        // =============================================================
+        uploadArea.addEventListener('click', () => fileInput.click());
+        uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.classList.add('drag-over'); });
+        uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('drag-over'));
+        uploadArea.addEventListener('drop', e => {
+            e.preventDefault(); uploadArea.classList.remove('drag-over');
+            if (e.dataTransfer.files.length) selectFile(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener('change', () => { if (fileInput.files.length) selectFile(fileInput.files[0]); });
+
+        function selectFile(file) {
+            selectedFile = file;
+            fileNameDiv.textContent = file.name + ' (' + formatSize(file.size) + ')';
+            submitBtn.disabled = false;
+            resultsDiv.style.display = 'none';
+            errorBox.style.display = 'none';
+            progressSection.style.display = 'none';
+        }
+
+        // =============================================================
+        // Local tick — runs every second, updates elapsed & remaining
+        // =============================================================
+        function startTick() {
+            stopTick();
+            jobStartMs = Date.now();
+            srvPercent = 0; srvProcessed = 0; srvTotal = 0; srvETA = 0;
+            etaSnapshot = 0; etaSnapshotMs = 0; srvMessage = '';
+
+            tickTimer = setInterval(() => {
+                // --- Elapsed: pure client-side wall-clock ---
+                const elapsedSec = (Date.now() - jobStartMs) / 1000;
+                statElapsed.textContent = fmtTimer(elapsedSec);
+
+                // --- Remaining: count down from last server snapshot ---
+                if (etaSnapshotMs > 0 && etaSnapshot > 0) {
+                    const secSinceSnapshot = (Date.now() - etaSnapshotMs) / 1000;
+                    const remaining = Math.max(0, etaSnapshot - secSinceSnapshot);
+                    statRemaining.textContent = fmtTimer(remaining);
+                }
+
+                // --- Audio processed: interpolate between server updates ---
+                // Between polls, estimate progress assuming constant speed
+                if (srvTotal > 0 && srvProcessed > 0) {
+                    const elapsedTotal = (Date.now() - jobStartMs) / 1000;
+                    // speed = audio seconds per wall-clock second
+                    const speed = srvProcessed / ((etaSnapshotMs - jobStartMs) / 1000 || 1);
+                    const secSinceUpdate = (Date.now() - etaSnapshotMs) / 1000;
+                    const interpolated = Math.min(srvTotal, srvProcessed + speed * secSinceUpdate);
+                    statAudio.textContent = Math.round(interpolated) + 's / ' + Math.round(srvTotal) + 's';
+                }
+            }, 1000);
+        }
+
+        function stopTick() {
+            if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+        }
+
+        // =============================================================
+        // Handle server progress data
+        // =============================================================
+        function onServerProgress(data) {
+            // Store server values
+            srvPercent   = data.percent   || 0;
+            srvProcessed = data.processed_duration || 0;
+            srvTotal     = data.total_duration     || 0;
+            srvMessage   = data.message   || '';
+
+            // Percent & bar
+            percentText.textContent = Math.round(srvPercent) + '%';
+            progressBarFill.style.width = srvPercent + '%';
+
+            // Status message
+            statusText.textContent = srvMessage;
+
+            // Audio processed (immediate update from server — tick interpolates between)
+            if (srvTotal > 0) {
+                statAudio.textContent = Math.round(srvProcessed) + 's / ' + Math.round(srvTotal) + 's';
+            }
+
+            // ETA snapshot — store when we received it so tick can count down
+            if (data.estimated_remaining > 0) {
+                etaSnapshot   = data.estimated_remaining;
+                etaSnapshotMs = Date.now();
+                statRemaining.textContent = fmtTimer(etaSnapshot);
+            }
+        }
+
+        // =============================================================
+        // Submit
+        // =============================================================
+        submitBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+
+            submitBtn.disabled = true;
+            progressSection.style.display = 'block';
+            resultsDiv.style.display = 'none';
+            errorBox.style.display = 'none';
+
+            // Reset displays
+            percentText.textContent = '0%';
+            progressBarFill.style.width = '0%';
+            statusText.textContent = 'جاري رفع الملف…';
+            statElapsed.textContent = '00:00';
+            statRemaining.textContent = '--:--';
+            statAudio.textContent = '0s / 0s';
+            statElapsed.classList.add('ticking');
+
+            // Start local timer immediately
+            startTick();
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+            formData.append('model', modelSelect.value);
+            formData.append('language', languageInput.value.trim());
+            formData.append('task', translateCheck.checked ? 'translate' : 'transcribe');
+            formData.append('timestamps', tsCheck.checked ? 'true' : 'false');
+
+            try {
+                const resp = await fetch('/transcribe', { method: 'POST', body: formData });
+                const data = await resp.json();
+                if (!resp.ok || data.error) throw new Error(data.error || 'خطأ غير متوقع');
+                startPolling(data.job_id);
+            } catch (err) {
+                stopTick();
+                errorBox.textContent = err.message;
+                errorBox.style.display = 'block';
+                progressSection.style.display = 'none';
+                submitBtn.disabled = false;
+            }
+        });
+
+        // =============================================================
+        // Polling
+        // =============================================================
+        function startPolling(jobId) {
+            if (pollTimer) clearInterval(pollTimer);
+
+            pollTimer = setInterval(async () => {
+                try {
+                    const resp = await fetch('/progress/' + jobId);
+                    const data = await resp.json();
+
+                    onServerProgress(data);
+
+                    if (data.status === 'done' && data.result) {
+                        clearInterval(pollTimer); pollTimer = null;
+
+                        // Flash 100%
+                        percentText.textContent = '100%';
+                        progressBarFill.style.width = '100%';
+                        statusText.textContent = 'تم بنجاح!';
+                        statRemaining.textContent = '00:00';
+                        statAudio.textContent = Math.round(srvTotal) + 's / ' + Math.round(srvTotal) + 's';
+
+                        // Final elapsed
+                        const finalElapsed = (Date.now() - jobStartMs) / 1000;
+                        statElapsed.textContent = fmtTimer(finalElapsed);
+                        statElapsed.classList.remove('ticking');
+                        stopTick();
+
+                        setTimeout(() => {
+                            progressSection.style.display = 'none';
+                            showResults(data.result);
+                            submitBtn.disabled = false;
+                        }, 800);
+
+                        fetch('/cleanup/' + jobId, { method: 'POST' });
+
+                    } else if (data.status === 'error') {
+                        clearInterval(pollTimer); pollTimer = null;
+                        stopTick();
+                        errorBox.textContent = data.error || data.message || 'حدث خطأ';
+                        errorBox.style.display = 'block';
+                        progressSection.style.display = 'none';
+                        submitBtn.disabled = false;
+                    }
+                } catch (err) {
+                    console.warn('Poll error:', err);
+                }
+            }, 800);
+        }
+
+        // =============================================================
+        // Results
+        // =============================================================
+        function showResults(data) {
+            metaBadges.innerHTML = '';
+            [
+                { label: 'اللغة',  value: data.language },
+                { label: 'الثقة',  value: (data.language_probability * 100).toFixed(1) + '%' },
+                { label: 'الوقت',  value: data.processing_seconds + ' ثانية' },
+            ].forEach(b => {
+                const span = document.createElement('span');
+                span.className = 'badge';
+                span.textContent = b.label + ': ' + b.value;
+                metaBadges.appendChild(span);
+            });
+
+            transcriptBox.innerHTML = '';
+            const showTs = tsCheck.checked && data.segments[0]?.start !== undefined;
+            lastResultText = '';
+
+            data.segments.forEach(seg => {
+                const div = document.createElement('div');
+                div.className = 'segment';
+                if (showTs && seg.start !== undefined) {
+                    const ts = document.createElement('span');
+                    ts.className = 'timestamp';
+                    ts.textContent = '[' + fmtTime(seg.start) + ' → ' + fmtTime(seg.end) + ']';
+                    div.appendChild(ts);
+                    lastResultText += '[' + fmtTime(seg.start) + ' → ' + fmtTime(seg.end) + ']  ';
+                }
+                const textNode = document.createTextNode('  ' + seg.text);
+                div.appendChild(textNode);
+                lastResultText += seg.text + '\n';
+                transcriptBox.appendChild(div);
+            });
+
+            resultsDiv.style.display = 'block';
+        }
+
+        // =============================================================
+        // Copy & Download
+        // =============================================================
+        copyBtn.addEventListener('click', () => {
+            navigator.clipboard.writeText(lastResultText).then(() => {
+                copyBtn.textContent = 'تم النسخ ✓';
+                setTimeout(() => copyBtn.textContent = 'نسخ النص', 2000);
+            });
+        });
+
+        downloadBtn.addEventListener('click', () => {
+            const blob = new Blob([lastResultText], { type: 'text/plain;charset=utf-8' });
+            const url  = URL.createObjectURL(blob);
+            const a    = document.createElement('a');
+            a.href     = url;
+            a.download = (selectedFile?.name || 'transcript').replace(/\.[^.]+$/, '') + '_transcript.txt';
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+    })();
+    </script>
+</body>
+</html>

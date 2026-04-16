@@ -1,0 +1,11 @@
+# Core
+faster-whisper>=1.1.0
+torch>=2.0
+
+# Web UI
+flask>=3.1.0
+
+# API (optional)
+fastapi>=0.115.0
+uvicorn[standard]>=0.34.0
+python-multipart>=0.0.18
